@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>리훈 다이어리 오타체크</title>
+<script src="pdfjs/pdf.min.js"></script>
+<script src="calendars/cal_2027.js"></script>
+<script src="checker.js"></script>
+<style>
+  :root{ --ink:#1a1a1a; --sub:#767676; --line:#e5e5e5; --bg:#fafafa; --err:#d92c2c; --warn:#b07c00; --ok:#1a7f37; }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:'SUIT','Pretendard',-apple-system,'Malgun Gothic',sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;}
+  .wrap{max-width:960px;margin:0 auto;padding:40px 20px 80px;}
+  h1{font-size:22px;font-weight:800;letter-spacing:-0.5px;}
+  .sub{color:var(--sub);font-size:13px;margin-top:4px;}
+  .topbar{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px;flex-wrap:wrap;gap:10px;}
+  select{border:1px solid var(--line);background:#fff;padding:8px 12px;border-radius:8px;font-size:14px;font-family:inherit;}
+  #drop{border:2px dashed #ccc;border-radius:16px;background:#fff;padding:56px 20px;text-align:center;color:var(--sub);cursor:pointer;transition:.15s;}
+  #drop.on{border-color:var(--ink);background:#f2f2f2;color:var(--ink);}
+  #drop b{color:var(--ink);}
+  #bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:18px 0;display:none;}
+  #bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s;}
+  #status{font-size:13px;color:var(--sub);min-height:20px;}
+  .cards{display:flex;gap:12px;margin:20px 0;flex-wrap:wrap;}
+  .card{flex:1;min-width:140px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;}
+  .card .n{font-size:28px;font-weight:800;}
+  .card .l{font-size:12px;color:var(--sub);}
+  .card.err .n{color:var(--err);} .card.warn .n{color:var(--warn);} .card.ok .n{color:var(--ok);}
+  .seq{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-size:12.5px;color:var(--sub);margin-bottom:20px;word-break:break-all;}
+  .issue{background:#fff;border:1px solid var(--line);border-left:4px solid var(--err);border-radius:10px;padding:12px 16px;margin-bottom:8px;cursor:pointer;display:flex;gap:12px;align-items:baseline;}
+  .issue.warn{border-left-color:var(--warn);}
+  .issue:hover{background:#f6f6f6;}
+  .issue .pg{font-weight:800;font-size:13px;white-space:nowrap;}
+  .issue .m{font-size:14px;}
+  .pass{background:#fff;border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:20px;font-size:15px;}
+  #viewer{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:50;}
+  #viewer .box{background:#fff;border-radius:14px;padding:16px;max-width:92vw;max-height:92vh;overflow:auto;position:relative;}
+  #viewer .cap{font-size:13px;margin-bottom:8px;color:var(--sub);}
+  #viewer canvas{display:block;max-width:88vw;height:auto;border:1px solid var(--line);}
+  #viewer .x{position:absolute;top:10px;right:14px;font-size:20px;cursor:pointer;color:var(--sub);}
+  .foot{margin-top:40px;font-size:12px;color:#aaa;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1>다이어리 오타체크</h1>
+      <div class="sub">PDF를 넣으면 무결달력 기준으로 날짜·요일·음력·공휴일·오타를 전수 검사합니다</div>
+    </div>
+    <label>기준 연도
+      <select id="year"></select>
+    </label>
+  </div>
+  <div id="drop"><b>PDF를 여기에 드래그</b>하거나 클릭해서 선택<br><span style="font-size:12px">파일은 브라우저 안에서만 처리되고 어디에도 업로드되지 않습니다</span></div>
+  <input type="file" id="file" accept="application/pdf" style="display:none">
+  <div id="bar"><i></i></div>
+  <div id="status"></div>
+  <div id="result"></div>
+  <div class="foot">리훈 · 무결달력 기준 자동 검수 · 검사 로직: checker.js (문제나 새 검사 항목은 이 파일에 추가)</div>
+</div>
+<div id="viewer"><div class="box"><span class="x" onclick="viewer.style.display='none'">✕</span><div class="cap"></div><canvas></canvas></div></div>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = "pdfjs/pdf.worker.min.js";
+var drop=document.getElementById("drop"),fileI=document.getElementById("file"),
+    bar=document.getElementById("bar"),barI=bar.firstElementChild,
+    statusEl=document.getElementById("status"),result=document.getElementById("result"),
+    yearSel=document.getElementById("year"),viewer=document.getElementById("viewer");
+var PDFDOC=null,PAGESCALE=1.6;
+// 연도 옵션 = 로드된 무결달력들
+Object.keys(window.MOOGYUL).sort().forEach(function(y){
+  var o=document.createElement("option");o.value=y;o.textContent=y+"년";yearSel.appendChild(o);
+});
+drop.onclick=function(){fileI.click();};
+fileI.onchange=function(){if(fileI.files[0])run(fileI.files[0]);};
+["dragover","dragenter"].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.add("on");});});
+["dragleave","drop"].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.remove("on");});});
+drop.addEventListener("drop",function(ev){var f=ev.dataTransfer.files[0];if(f)run(f);});
+
+async function run(file){
+  result.innerHTML="";bar.style.display="block";barI.style.width="0%";
+  statusEl.textContent="PDF 읽는 중… ("+file.name+")";
+  try{
+    var buf=await file.arrayBuffer();
+    PDFDOC=await pdfjsLib.getDocument({data:buf}).promise;
+    var pages=[];
+    for(var p=1;p<=PDFDOC.numPages;p++){
+      var page=await PDFDOC.getPage(p);
+      var vp=page.getViewport({scale:1});
+      var tc=await page.getTextContent();
+      var tokens=tc.items.map(function(it){
+        return {t:it.str,x:it.transform[4],y:vp.height-it.transform[5],
+                size:Math.hypot(it.transform[2],it.transform[3])||8,w:it.width};
+      });
+      pages.push({num:p,w:vp.width,h:vp.height,tokens:tokens});
+      barI.style.width=Math.round(p/PDFDOC.numPages*70)+"%";
+      if(p%10===0)statusEl.textContent="텍스트 추출 "+p+" / "+PDFDOC.numPages;
+      await new Promise(function(r){setTimeout(r,0);});
+    }
+    statusEl.textContent="무결달력 대조 검사 중…";
+    var year=parseInt(yearSel.value,10);
+    var res=window.DiaryChecker.runCheck(pages,window.MOOGYUL,year,function(done,total){
+      barI.style.width=(70+Math.round(done/total*30))+"%";
+    });
+    barI.style.width="100%";
+    render(res,file.name);
+    statusEl.textContent="완료: "+file.name+" ("+res.summary.pages+"p)";
+  }catch(e){
+    statusEl.textContent="오류: "+e.message;console.error(e);
+  }
+}
+function render(res,fname){
+  var s=res.summary;
+  var html='<div class="cards">'
+    +'<div class="card err"><div class="n">'+s.errors+'</div><div class="l">오류 (반드시 확인)</div></div>'
+    +'<div class="card warn"><div class="n">'+s.warns+'</div><div class="l">의심 (눈으로 확인)</div></div>'
+    +'<div class="card"><div class="n">'+s.triples+'</div><div class="l">날짜·요일·음력 대조</div></div>'
+    +'<div class="card"><div class="n">'+s.grids+'</div><div class="l">달력 그리드 검증</div></div>'
+    +'</div>';
+  html+='<div class="seq">인식된 월 시퀀스: '+ (s.monthSeq.length? s.monthSeq.join(" → ") : "(월 라벨 미감지 — 그리드·텍스트 검사만 수행됨)") +'</div>';
+  if(res.issues.length===0){
+    html+='<div class="pass">✅ 문제를 찾지 못했습니다. '+s.triples+'건의 날짜 대조와 '+s.grids+'개의 달력 그리드가 모두 무결달력과 일치합니다.</div>';
+  } else {
+    res.issues.forEach(function(it,idx){
+      html+='<div class="issue '+(it.sev==="의심"?"warn":"")+'" data-i="'+idx+'">'
+        +'<span class="pg">'+(it.page==="-"?"전체":"p"+it.page)+'</span>'
+        +'<span class="m">'+esc(it.msg)+'</span></div>';
+    });
+  }
+  result.innerHTML=html;
+  result.querySelectorAll(".issue").forEach(function(el){
+    el.onclick=function(){showPage(res.issues[parseInt(el.dataset.i,10)]);};
+  });
+}
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+async function showPage(issue){
+  if(issue.page==="-"||!PDFDOC)return;
+  var page=await PDFDOC.getPage(parseInt(issue.page,10));
+  var vp=page.getViewport({scale:PAGESCALE});
+  var cv=viewer.querySelector("canvas");
+  cv.width=vp.width;cv.height=vp.height;
+  var ctx=cv.getContext("2d");
+  await page.render({canvasContext:ctx,viewport:vp}).promise;
+  if(issue.rect){
+    ctx.strokeStyle="#d92c2c";ctx.lineWidth=3;
+    ctx.strokeRect(issue.rect.x*PAGESCALE-6,issue.rect.y*PAGESCALE-4,
+                   Math.max(issue.rect.w*PAGESCALE,20)+12,Math.max(issue.rect.h*PAGESCALE,14)+8);
+  }
+  viewer.querySelector(".cap").textContent="p"+issue.page+" — "+issue.msg;
+  viewer.style.display="flex";
+}
+viewer.onclick=function(e){if(e.target===viewer)viewer.style.display="none";};
+</script>
+</body>
+</html>

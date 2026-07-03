@@ -1,0 +1,5 @@
+node_modules/
+.claude/
+test.pdf
+test_result.txt
+package-lock.json
