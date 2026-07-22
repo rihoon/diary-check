@@ -62,6 +62,33 @@ table.cal td.empty{background:#fafafa;}
 .foot{margin-top:26px; font-size:12px; color:var(--muted); line-height:1.7;}
 @media (max-width:1100px){ .yeargrid{grid-template-columns:repeat(2,1fr);} }
 @media (max-width:700px){ .yeargrid{grid-template-columns:1fr;} body{padding:16px 10px 40px;} }
+/* ── 월·요일 영문표기 참고패널 (화면 고정) ── */
+#refpanel{position:fixed; top:60px; right:10px; z-index:60; width:196px;
+  background:#fff; border:1px solid var(--line); border-radius:10px;
+  box-shadow:0 6px 18px rgba(0,0,0,.09);
+  max-height:calc(100vh - 80px); overflow-y:auto;}
+#refpanel .rp-top{display:flex; align-items:center; justify-content:space-between;
+  padding:8px 10px 7px; border-bottom:1px solid var(--line);
+  position:sticky; top:0; background:#fff; z-index:1;}
+#refpanel .rp-top b{font-size:12px; font-weight:800;}
+#refpanel .rp-top button{border:0; background:none; cursor:pointer; color:var(--muted);
+  font-size:14px; line-height:1; padding:2px 4px;}
+#refpanel .rp-h{font-size:11px; font-weight:800; color:#555; background:var(--soft);
+  padding:5px 10px; border-bottom:1px solid var(--line);}
+#refpanel .rp-h span{font-weight:500; color:var(--muted); margin-left:5px;}
+table.rp-t{width:100%; border-collapse:collapse;}
+table.rp-t td{padding:3px 6px; border-bottom:1px solid #f2f2f2; font-size:12px; white-space:nowrap;}
+table.rp-t tr:last-child td{border-bottom:0;}
+table.rp-t td.n{color:var(--muted); font-size:11px; width:38px; padding-left:10px;}
+table.rp-t td.f{font-weight:700;}
+table.rp-t td.a{color:#767676; text-align:right; padding-right:10px;}
+#reftab{display:none; position:fixed; top:60px; right:0; z-index:60;
+  border:1px solid var(--line); border-right:0; background:#fff; color:#555;
+  border-radius:8px 0 0 8px; padding:10px 8px; font:inherit; font-size:12px; font-weight:700;
+  cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.08); writing-mode:vertical-rl;}
+body.rp-closed #refpanel{display:none;}
+body.rp-closed #reftab{display:block;}
+@media (min-width:1000px){ body:not(.rp-closed){padding-right:216px;} }
 </style>
 </head>
 <body>
@@ -105,6 +132,36 @@ table.cal td.empty{background:#fafafa;}
   <div id="stage"></div>
 
   <div class="foot" id="foot"></div>
+</div>
+
+<button id="reftab">월·요일 표기</button>
+<div id="refpanel">
+  <div class="rp-top"><b>월·요일 영문표기</b><button id="refclose" title="접기">✕</button></div>
+  <div class="rp-h">월 이름<span>1–12월</span></div>
+  <table class="rp-t">
+    <tr><td class="n">1월</td><td class="f">January</td><td class="a">Jan</td></tr>
+    <tr><td class="n">2월</td><td class="f">February</td><td class="a">Feb</td></tr>
+    <tr><td class="n">3월</td><td class="f">March</td><td class="a">Mar</td></tr>
+    <tr><td class="n">4월</td><td class="f">April</td><td class="a">Apr</td></tr>
+    <tr><td class="n">5월</td><td class="f">May</td><td class="a">May</td></tr>
+    <tr><td class="n">6월</td><td class="f">June</td><td class="a">Jun</td></tr>
+    <tr><td class="n">7월</td><td class="f">July</td><td class="a">Jul</td></tr>
+    <tr><td class="n">8월</td><td class="f">August</td><td class="a">Aug</td></tr>
+    <tr><td class="n">9월</td><td class="f">September</td><td class="a">Sep</td></tr>
+    <tr><td class="n">10월</td><td class="f">October</td><td class="a">Oct</td></tr>
+    <tr><td class="n">11월</td><td class="f">November</td><td class="a">Nov</td></tr>
+    <tr><td class="n">12월</td><td class="f">December</td><td class="a">Dec</td></tr>
+  </table>
+  <div class="rp-h">요일 이름<span>월–일</span></div>
+  <table class="rp-t">
+    <tr><td class="n">월</td><td class="f">Monday</td><td class="a">Mon</td></tr>
+    <tr><td class="n">화</td><td class="f">Tuesday</td><td class="a">Tue</td></tr>
+    <tr><td class="n">수</td><td class="f">Wednesday</td><td class="a">Wed</td></tr>
+    <tr><td class="n">목</td><td class="f">Thursday</td><td class="a">Thu</td></tr>
+    <tr><td class="n">금</td><td class="f">Friday</td><td class="a">Fri</td></tr>
+    <tr><td class="n">토</td><td class="f">Saturday</td><td class="a">Sat</td></tr>
+    <tr><td class="n">일</td><td class="f">Sunday</td><td class="a">Sun</td></tr>
+  </table>
 </div>
 
 <script>
@@ -257,6 +314,13 @@ document.getElementById('segView').onclick = e=>{ if(e.target.dataset.v){state.v
 document.getElementById('segStart').onclick = e=>{ if(e.target.dataset.v){state.monStart=e.target.dataset.v==='mon'; render();} };
 document.getElementById('segLunar').onclick = e=>{ if(e.target.dataset.v){state.lunarFull=e.target.dataset.v==='full'; render();} };
 document.getElementById('segSat').onclick = e=>{ if(e.target.dataset.v){state.satColor=e.target.dataset.v==='on'; render();} };
+
+// 월·요일 표기 참고패널 접기/펼치기 (상태 기억)
+if(localStorage.getItem('rpClosed')==='1') document.body.classList.add('rp-closed');
+document.getElementById('refclose').onclick = ()=>{
+  document.body.classList.add('rp-closed'); localStorage.setItem('rpClosed','1'); };
+document.getElementById('reftab').onclick = ()=>{
+  document.body.classList.remove('rp-closed'); localStorage.setItem('rpClosed','0'); };
 
 loadBase();
 render();
