@@ -69,8 +69,11 @@ table.cal td.empty{background:#fafafa;}
   max-height:calc(100vh - 80px); overflow-y:auto;}
 #refpanel .rp-top{display:flex; align-items:center; justify-content:space-between;
   padding:8px 10px 7px; border-bottom:1px solid var(--line);
-  position:sticky; top:0; background:#fff; z-index:1;}
+  position:sticky; top:0; background:#fff; z-index:1;
+  cursor:grab; user-select:none; touch-action:none;}
+#refpanel .rp-top.dragging{cursor:grabbing;}
 #refpanel .rp-top b{font-size:12px; font-weight:800;}
+#refpanel .rp-top b::before{content:'⠿ '; color:#c4c4c4; font-size:11px;}
 #refpanel .rp-top button{border:0; background:none; cursor:pointer; color:var(--muted);
   font-size:14px; line-height:1; padding:2px 4px;}
 #refpanel .rp-h{font-size:11px; font-weight:800; color:#555; background:var(--soft);
@@ -321,6 +324,49 @@ document.getElementById('refclose').onclick = ()=>{
   document.body.classList.add('rp-closed'); localStorage.setItem('rpClosed','1'); };
 document.getElementById('reftab').onclick = ()=>{
   document.body.classList.remove('rp-closed'); localStorage.setItem('rpClosed','0'); };
+
+// 패널 드래그 이동 (헤더 잡고 끌기, 위치 기억, 화면 밖 방지)
+(function(){
+  const panel = document.getElementById('refpanel');
+  const grip  = panel.querySelector('.rp-top');
+  const clamp = (x,t)=>({
+    x: Math.min(Math.max(x, 4), Math.max(4, innerWidth - panel.offsetWidth - 4)),
+    t: Math.min(Math.max(t, 4), Math.max(4, innerHeight - 40))
+  });
+  const place = (x,t)=>{ panel.style.left=x+'px'; panel.style.top=t+'px'; panel.style.right='auto'; };
+  // 저장된 위치 복원
+  try{
+    const s = JSON.parse(localStorage.getItem('rpPos')||'null');
+    if(s){ const c = clamp(s.x, s.t); place(c.x, c.t); }
+  }catch(e){}
+  let drag = null;
+  grip.addEventListener('pointerdown', e=>{
+    if(e.target.id==='refclose') return;
+    const r = panel.getBoundingClientRect();
+    drag = {dx: e.clientX - r.left, dy: e.clientY - r.top};
+    grip.classList.add('dragging');
+    try{ grip.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  grip.addEventListener('pointermove', e=>{
+    if(!drag) return;
+    const c = clamp(e.clientX - drag.dx, e.clientY - drag.dy);
+    place(c.x, c.t);
+  });
+  const end = e=>{
+    if(!drag) return;
+    drag = null; grip.classList.remove('dragging');
+    const r = panel.getBoundingClientRect();
+    localStorage.setItem('rpPos', JSON.stringify({x:r.left, t:r.top}));
+  };
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+  // 창 크기 바뀌면 화면 안으로 되돌림
+  addEventListener('resize', ()=>{
+    if(!panel.style.left) return;
+    const c = clamp(parseFloat(panel.style.left), parseFloat(panel.style.top));
+    place(c.x, c.t);
+  });
+})();
 
 loadBase();
 render();
